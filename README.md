@@ -3,7 +3,7 @@
 **Temporarily pause file-sync services for a specified duration.**
 
 SyncFreeze is a Windows system tray utility that lets you pause and resume popular
-file-sync clients (Dropbox, OneDrive, Google Drive, Koofr, and more) via the tray
+file-sync clients (Dropbox, OneDrive, Google Drive, Nextcloud, Syncthing, Seafile, and more) via the tray
 icon or command line. You choose which services it controls in **Settings**. After
 the pause duration expires, the selected services automatically restart.
 
@@ -23,6 +23,9 @@ Select any combination of the following in the **Settings** screen:
 | pCloud             | `pCloud.exe`        |
 | Sync.com           | `sync-taskbar.exe`  |
 | Koofr              | `storagegui.exe` (+ `storagesync.exe`) |
+| Nextcloud          | `nextcloud.exe` |
+| Syncthing          | `syncthing.exe` (also `SyncTrayzor.exe` / `syncthingtray.exe`) |
+| Seafile            | `seafile-applet.exe` (+ `seaf-daemon.exe`) |
 
 None of these clients expose a reliable command-line "pause" interface, so SyncFreeze
 pauses a service by stopping its process and restarts it when the timer expires (or
@@ -32,14 +35,16 @@ so it can be relaunched reliably. Dropbox is enabled by default.
 ## Features
 
 - **Multi-service support** — pause/resume several sync clients at once
-- **Settings screen** — check off which services SyncFreeze controls
+- **Settings screen** — check off which services SyncFreeze controls, and whether it checks for updates on startup
+- **Update check** — compares this install with `release.json` in the GitHub repository and can install a newer build
 - **System tray icon** with right-click menu for quick pause/resume
 - **Command-line interface** for scripting and quick access
-- **Visual indicator** — green icon when running, red when paused
+- **Visual indicator** — the tray icon glows blue while paused
 - **Balloon notifications** when pausing/resuming (can be disabled)
-- **Status dialog** (double-click tray icon) with live countdown and per-service Running/Stopped state
+- **Status dialog** (double-click tray icon) with per-service checkboxes, Running/Stopped state, and independent countdown timers
+- **Selective pause/resume** — check one, some, or all listed services in the status window; Settings still defines which services appear
 - **Single instance** — CLI commands route to the running tray app via IPC
-- **Auto-resume on exit** — if you close SyncFreeze while paused, it restarts the selected services
+- **Auto-resume on exit** — if you close SyncFreeze while paused, it restarts the paused services
 
 ## Installation
 
@@ -89,38 +94,34 @@ The CLI process exits immediately after sending its command. If no tray instance
 
 ### System Tray
 
-- **Right-click** — Context menu with preset durations and options
-- **Double-click** — Status dialog with live countdown, per-service Running/Stopped state, and Pause/Resume buttons
+- **Right-click** — Context menu with preset durations and options (acts on all Settings-enabled services)
+- **Double-click** — Status dialog: check which services to pause/resume, each with its own timer
 
 ### Tray Menu Options
 
-| Option             | Action                                         |
-| ------------------ | ---------------------------------------------- |
-| Status...          | Open status dialog (default action)            |
-| Pause 1 minute     | Pause selected services for 1 minute           |
-| Pause 5 minutes    | Pause selected services for 5 minutes          |
-| Pause 10 minutes   | Pause selected services for 10 minutes         |
-| Pause 30 minutes   | Pause selected services for 30 minutes         |
-| Pause 1 hour       | Pause selected services for 1 hour             |
-| Pause indefinitely | Pause until manually resumed                   |
-| Resume             | Restart selected services immediately          |
-| Settings...        | Choose which sync services to control          |
-| Notifications      | Toggle balloon notifications on/off            |
-| About...           | Version info                                   |
-| Exit               | Resume selected services (if paused) and close |
+| Option               | Action                                                |
+| -------------------- | ----------------------------------------------------- |
+| Status...            | Open status dialog (default action)                   |
+| Pause                | Submenu of durations, plus a custom duration          |
+| Resume               | Restart selected services immediately (while paused)  |
+| Settings...          | Services, notifications, and the startup update check |
+| Check for updates... | Look for a newer `release.json` on GitHub             |
+| About...             | Version info                                          |
+| Exit                 | Resume selected services (if paused) and close        |
 
-The status dialog lists each enabled service with a live **Running** / **Stopped**
-indicator so you can confirm pause and resume took effect.
+The status dialog lists each Settings-enabled service with a checkbox, a live
+**Running** / **Stopped** indicator, and that service’s own pause timer. Checkboxes
+only choose which services the status window’s Pause/Resume act on; they do not
+change Settings.
 
 ## Settings
 
 Open **Settings...** from the tray menu to choose which sync services SyncFreeze
-pauses and resumes. Each supported service has a checkbox; enable the ones you use
-and click **Save**. Your selection is stored in the config file and applied to every
+pauses and resumes. Each supported service has a checkbox; services that are
+running right now are marked. Enable the ones you use and click **Save**. The
+same screen turns balloon notifications on or off, and turns the startup update
+check on or off. Your selection is stored in the config file and applied to every
 subsequent pause/resume (from both the tray and the CLI).
-
-> Coming soon: SyncFreeze will scan running processes and pre-select the sync
-> services it detects, so manual selection becomes optional.
 
 ## Configuration
 
@@ -129,7 +130,8 @@ Settings are stored in `%APPDATA%\SyncFreeze\config.json`:
 ```json
 {
   "notifications_enabled": true,
-  "enabled_services": ["dropbox", "onedrive"],
+  "check_updates_on_startup": true,
+  "enabled_services": ["dropbox", "onedrive", "nextcloud"],
   "service_paths": {
     "dropbox": "C:\\Program Files (x86)\\Dropbox\\Client\\Dropbox.exe",
     "onedrive": "C:\\Users\\you\\AppData\\Local\\Microsoft\\OneDrive\\OneDrive.exe"
@@ -137,6 +139,10 @@ Settings are stored in `%APPDATA%\SyncFreeze\config.json`:
 }
 ```
 
+- `check_updates_on_startup` — when true (the default), SyncFreeze reads
+  `release.json` from the GitHub repository a couple of seconds after launch
+  and offers to install a newer version. Turn this off in **Settings** or on
+  the update window.
 - `enabled_services` — service ids SyncFreeze will stop/start (managed via the
   **Settings** screen). Defaults to `["dropbox"]`.
 - `service_paths` — cache of each service's executable path, captured automatically
@@ -145,6 +151,30 @@ Settings are stored in `%APPDATA%\SyncFreeze\config.json`:
 
 Config files from earlier versions (which used a single `dropbox_path`) are migrated
 automatically on first run.
+
+## Updates
+
+SyncFreeze **v1.2 beta** checks this repository for
+[`release.json`](release.json):
+
+```json
+{
+  "version": "1.2.0-beta",
+  "name": "v1.2 beta",
+  "notes": "What changed.",
+  "download_url": "https://github.com/krypdoh/SyncFreeze/releases/download/v1.2.0-beta/SyncFreeze-v1.2.0-beta.zip",
+  "info_url": "https://github.com/krypdoh/SyncFreeze/releases/tag/v1.2.0-beta"
+}
+```
+
+`version` is compared with the running build. When it is newer, SyncFreeze
+offers to install it. The zip (or `.7z`, if 7-Zip is installed) must contain
+`SyncFreeze.exe` and `SyncFreeze_tray.exe`. An optional `sha256` field is
+checked before install. The packaged app replaces those two files and restarts;
+a source checkout opens the release page instead.
+
+Use **Check for updates...** in the tray menu at any time. Uncheck **Check for
+updates on startup** to skip the automatic check.
 
 ## Running from Source
 

@@ -1,3 +1,6 @@
 pystray>=0.19
 psutil>=5.9
 Pillow>=10.0
+
+# Build (build.bat also installs this): Python 3.14+ / Tcl/Tk 9 needs 6.22+
+# pyinstaller>=6.22

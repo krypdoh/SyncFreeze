@@ -3,85 +3,115 @@ import time
 
 
 class TimerManager:
-    """Manages the Dropbox pause/resume timer."""
+    """Per-service pause timers.
+
+    Each service id can be paused independently (timed or indefinite). When a
+    timed pause expires, ``on_expire_callback(service_id)`` is invoked so the
+    app can restart only that service.
+    """
 
     def __init__(self, on_expire_callback):
         """
         Args:
-            on_expire_callback: Called (with no args) when the timer expires.
-                                Should resume Dropbox.
+            on_expire_callback: Called with the expired service_id.
         """
         self._lock = threading.Lock()
-        self._timer = None
-        self._paused = False
-        self._indefinite = False
-        self._expire_time = None  # time.time() when timer will fire
+        self._entries = {}  # service_id -> entry dict
         self._on_expire = on_expire_callback
 
-    def pause(self, minutes):
-        """
-        Pause Dropbox for the given number of minutes.
-        If minutes == 0, pause indefinitely (no timer).
-        """
+    def pause(self, service_ids, minutes):
+        """Pause each service id for ``minutes`` (0 = indefinitely)."""
         with self._lock:
-            self._cancel_timer_internal()
-            self._paused = True
+            for service_id in service_ids:
+                self._cancel_entry_timer(service_id)
+                entry = {
+                    "paused": True,
+                    "indefinite": minutes == 0,
+                    "expire_time": None,
+                    "timer": None,
+                }
+                if minutes != 0:
+                    seconds = minutes * 60
+                    entry["expire_time"] = time.time() + seconds
+                    timer = threading.Timer(
+                        seconds, self._timer_expired, args=(service_id,)
+                    )
+                    timer.daemon = True
+                    entry["timer"] = timer
+                    timer.start()
+                self._entries[service_id] = entry
 
-            if minutes == 0:
-                self._indefinite = True
-                self._expire_time = None
-            else:
-                self._indefinite = False
-                seconds = minutes * 60
-                self._expire_time = time.time() + seconds
-                self._timer = threading.Timer(seconds, self._timer_expired)
-                self._timer.daemon = True
-                self._timer.start()
-
-    def resume(self):
-        """Cancel any active timer and mark as resumed."""
+    def resume(self, service_ids):
+        """Clear pause state for the given service ids."""
         with self._lock:
-            self._cancel_timer_internal()
-            self._paused = False
-            self._indefinite = False
-            self._expire_time = None
+            for service_id in service_ids:
+                self._cancel_entry_timer(service_id)
+                self._entries.pop(service_id, None)
 
-    def get_state(self):
-        """
-        Returns a dict with:
-            - "status": "running" | "paused"
-            - "indefinite": bool
-            - "remaining": float seconds remaining, or None
-        """
+    def get_state(self, service_id):
+        """Return pause state for one service id."""
         with self._lock:
-            if not self._paused:
-                return {"status": "running", "indefinite": False, "remaining": None}
+            return self._state_unlocked(service_id)
 
-            if self._indefinite:
-                return {"status": "paused", "indefinite": True, "remaining": None}
+    def get_states(self, service_ids=None):
+        """Return ``{service_id: state}`` for the given ids (or all known)."""
+        with self._lock:
+            if service_ids is None:
+                service_ids = list(self._entries.keys())
+            return {sid: self._state_unlocked(sid) for sid in service_ids}
 
-            remaining = None
-            if self._expire_time:
-                remaining = max(0, self._expire_time - time.time())
-            return {"status": "paused", "indefinite": False, "remaining": remaining}
+    def paused_ids(self, service_ids=None):
+        """Return the subset of ids that are currently paused."""
+        with self._lock:
+            if service_ids is None:
+                return [
+                    sid for sid, entry in self._entries.items() if entry.get("paused")
+                ]
+            return [
+                sid
+                for sid in service_ids
+                if self._entries.get(sid, {}).get("paused")
+            ]
 
     @property
     def is_paused(self):
+        """True if any service is currently paused."""
         with self._lock:
-            return self._paused
+            return any(entry.get("paused") for entry in self._entries.values())
 
-    def _cancel_timer_internal(self):
-        """Cancel the timer (must hold lock)."""
-        if self._timer is not None:
-            self._timer.cancel()
-            self._timer = None
-
-    def _timer_expired(self):
-        """Called when the timer fires."""
+    def is_any_paused(self, service_ids=None):
         with self._lock:
-            self._paused = False
-            self._indefinite = False
-            self._expire_time = None
-            self._timer = None
-        # Callback outside the lock to avoid deadlock
-        self._on_expire()
+            if service_ids is None:
+                return any(entry.get("paused") for entry in self._entries.values())
+            return any(
+                self._entries.get(sid, {}).get("paused") for sid in service_ids
+            )
+
+    def _state_unlocked(self, service_id):
+        entry = self._entries.get(service_id)
+        if not entry or not entry.get("paused"):
+            return {"status": "running", "indefinite": False, "remaining": None}
+        if entry.get("indefinite"):
+            return {"status": "paused", "indefinite": True, "remaining": None}
+        remaining = None
+        if entry.get("expire_time"):
+            remaining = max(0, entry["expire_time"] - time.time())
+        return {"status": "paused", "indefinite": False, "remaining": remaining}
+
+    def _cancel_entry_timer(self, service_id):
+        entry = self._entries.get(service_id)
+        if entry and entry.get("timer") is not None:
+            entry["timer"].cancel()
+            entry["timer"] = None
+
+    def _timer_expired(self, service_id):
+        with self._lock:
+            entry = self._entries.get(service_id)
+            if entry is None:
+                return
+            entry["paused"] = False
+            entry["indefinite"] = False
+            entry["expire_time"] = None
+            entry["timer"] = None
+            self._entries.pop(service_id, None)
+        self._on_expire(service_id)

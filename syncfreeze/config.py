@@ -14,6 +14,8 @@ DEFAULTS = {
     # Cache of last-known executable paths per service id (captured when a
     # service is stopped) so it can be restarted reliably.
     "service_paths": {},
+    # Look for a newer release.json on GitHub when the tray starts.
+    "check_updates_on_startup": True,
 }
 
 
@@ -79,10 +81,14 @@ def get_service_path(config, service):
     """
     cached = config.get("service_paths", {}).get(service.id)
     if cached and os.path.isfile(cached):
-        if os.path.basename(cached).lower() != service.exe.lower():
-            sibling = os.path.join(os.path.dirname(cached), service.exe)
-            if os.path.isfile(sibling):
-                return sibling
+        allowed = {service.exe.lower()}
+        allowed.update(name.lower() for name in service.launcher_exes)
+        if os.path.basename(cached).lower() not in allowed:
+            directory = os.path.dirname(cached)
+            for candidate in [service.exe] + list(service.launcher_exes):
+                sibling = os.path.join(directory, candidate)
+                if os.path.isfile(sibling):
+                    return sibling
         return cached
     return find_service_path(service)
 

@@ -1,0 +1,7 @@
+{
+  "version": "1.2.0-beta",
+  "name": "v1.2 beta",
+  "notes": "Pause or resume individual sync services from the status window. Each checked service gets its own countdown. Settings still chooses which services appear; status checkboxes are only for that pause/resume action.",
+  "download_url": "https://github.com/krypdoh/SyncFreeze/releases/download/v1.2.0-beta/SyncFreeze-v1.2.0-beta.zip",
+  "info_url": "https://github.com/krypdoh/SyncFreeze/releases/tag/v1.2.0-beta"
+}

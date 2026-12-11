@@ -236,6 +236,7 @@
         .tray-item:hover { background: var(--frost-dark); }
         .tray-sep { border-bottom: 1px solid var(--border); margin: 0; }
         .tray-item.muted { color: var(--text-muted); }
+        .tray-item.sub { padding-left: 36px; color: var(--text-muted); }
 
         /* Config */
         pre.config {
@@ -281,7 +282,7 @@
 <!-- Supported Services -->
 <section class="section">
     <h2 class="heading">Supported Services</h2>
-    <p class="lead">Choose any combination of clients in the Settings screen. SyncFreeze pauses each by stopping its process and restarts it when the timer expires. Dropbox is enabled by default.</p>
+    <p class="lead">Choose any combination of clients in the Settings screen. SyncFreeze pauses each by stopping its process and restarts it when the timer expires. Dropbox is enabled by default. Nextcloud, Syncthing, and Seafile are included.</p>
     <div class="service-list">
         <div class="service"><span class="name">Microsoft OneDrive</span><code>OneDrive.exe</code></div>
         <div class="service"><span class="name">Google Drive</span><code>GoogleDriveFS.exe</code></div>
@@ -293,6 +294,9 @@
         <div class="service"><span class="name">pCloud</span><code>pCloud.exe</code></div>
         <div class="service"><span class="name">Sync.com</span><code>sync-taskbar.exe</code></div>
         <div class="service"><span class="name">Koofr</span><code>storagegui.exe</code></div>
+        <div class="service"><span class="name">Nextcloud</span><code>nextcloud.exe</code></div>
+        <div class="service"><span class="name">Syncthing</span><code>syncthing.exe</code></div>
+        <div class="service"><span class="name">Seafile</span><code>seafile-applet.exe</code></div>
     </div>
 </section>
 
@@ -302,11 +306,11 @@
     <div class="grid">
         <div class="card">
             <h3>❄️ Multi-Service Support</h3>
-            <p>Pause and resume several sync clients at once — Dropbox, OneDrive, Google Drive, Koofr, and more.</p>
+            <p>Pause and resume several sync clients at once — Dropbox, OneDrive, Nextcloud, Syncthing, Seafile, and more. From the status window, pick one, some, or all with independent timers.</p>
         </div>
         <div class="card">
             <h3>⚙️ Settings Screen</h3>
-            <p>Check off exactly which services SyncFreeze controls. Your selection applies to both the tray and the CLI.</p>
+            <p>Check off exactly which services SyncFreeze controls, and whether it looks for updates when it starts. Your selection applies to both the tray and the CLI.</p>
         </div>
         <div class="card">
             <h3>⏱️ Timed Pause</h3>
@@ -314,7 +318,7 @@
         </div>
         <div class="card">
             <h3>🖥️ System Tray</h3>
-            <p>Lives quietly in your tray. Right-click for quick actions; double-click for a live status window with countdown and per-service Running/Stopped state.</p>
+            <p>Lives quietly in your tray. Right-click for quick actions; double-click for a status window where you can pause or resume one, some, or all listed services — each with its own timer.</p>
         </div>
         <div class="card">
             <h3>💻 Command Line</h3>
@@ -326,11 +330,15 @@
         </div>
         <div class="card">
             <h3>🔔 Notifications</h3>
-            <p>Balloon notifications when pausing and resuming. Toggle them off if you prefer silence.</p>
+            <p>Balloon notifications when pausing and resuming. Turn them off in Settings if you prefer silence.</p>
         </div>
         <div class="card">
             <h3>♾️ Indefinite Pause</h3>
             <p>Need sync off for a while? Pause indefinitely and resume manually whenever you're ready.</p>
+        </div>
+        <div class="card">
+            <h3>⬆️ Update Check</h3>
+            <p>Compares this install with <code>release.json</code> on GitHub and can install a newer build. The startup check can be turned off.</p>
         </div>
         <div class="card">
             <h3>🔁 Auto-Resume on Exit</h3>
@@ -396,17 +404,19 @@
     <div class="tray-preview">
         <div class="tray-item">Status...</div>
         <div class="tray-sep"></div>
-        <div class="tray-item">Pause 1 minute</div>
-        <div class="tray-item">Pause 5 minutes</div>
-        <div class="tray-item">Pause 10 minutes</div>
-        <div class="tray-item">Pause 30 minutes</div>
-        <div class="tray-item">Pause 1 hour</div>
-        <div class="tray-item">Pause indefinitely</div>
-        <div class="tray-sep"></div>
+        <div class="tray-item">Pause</div>
+        <div class="tray-item sub">1 minute</div>
+        <div class="tray-item sub">5 minutes</div>
+        <div class="tray-item sub">10 minutes</div>
+        <div class="tray-item sub">30 minutes</div>
+        <div class="tray-item sub">1 hour</div>
+        <div class="tray-item sub">Until I resume</div>
+        <div class="tray-item sub">Custom...</div>
         <div class="tray-item">Resume</div>
         <div class="tray-sep"></div>
         <div class="tray-item">Settings...</div>
-        <div class="tray-item muted">✓ Notifications</div>
+        <div class="tray-item">Check for updates...</div>
+        <div class="tray-sep"></div>
         <div class="tray-item muted">About...</div>
         <div class="tray-item muted">Exit</div>
     </div>
@@ -418,7 +428,8 @@
     <p class="lead">Settings are stored in <code>%APPDATA%\SyncFreeze\config.json</code>. Executable paths are captured automatically when a service is stopped, so it can be restarted reliably.</p>
     <pre class="config">{
   "notifications_enabled": true,
-  "enabled_services": ["dropbox", "onedrive"],
+  "check_updates_on_startup": true,
+  "enabled_services": ["dropbox", "onedrive", "nextcloud"],
   "service_paths": {
     "dropbox": "C:\\Program Files (x86)\\Dropbox\\Client\\Dropbox.exe",
     "onedrive": "C:\\Users\\you\\AppData\\Local\\Microsoft\\OneDrive\\OneDrive.exe"
@@ -429,7 +440,7 @@
 <!-- Footer -->
 <footer>
     <img src="syncfreeze-icon.png" alt="SyncFreeze" class="footer-icon">
-    <p>SyncFreeze v1.0.0 &mdash; &copy; 2026 &mdash; Built with Python &bull; Windows 10/11</p>
+    <p>SyncFreeze v1.2 beta &mdash; &copy; 2026 &mdash; Built with Python &bull; Windows 10/11</p>
 </footer>
 
 </body>

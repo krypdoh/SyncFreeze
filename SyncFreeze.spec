@@ -1,12 +1,13 @@
 # -*- mode: python ; coding: utf-8 -*-
 
 # ── CLI executable ────────────────────────────────────────────────────────────
+# Requires PyInstaller >= 6.22 on Python 3.14+ (Tcl/Tk 9 embedded archives).
 a_cli = Analysis(
     ['syncfreeze\\main.py'],
     pathex=[],
     binaries=[],
     datas=[],
-    hiddenimports=[],
+    hiddenimports=['tkinter', '_tkinter'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
@@ -44,7 +45,7 @@ a_tray = Analysis(
     pathex=[],
     binaries=[],
     datas=[('syncfreeze-icon.ico', '.')],
-    hiddenimports=['pystray._win32'],
+    hiddenimports=['pystray._win32', 'tkinter', '_tkinter'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
