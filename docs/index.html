@@ -109,20 +109,26 @@
             font-size: 1.05rem;
         }
 
-        /* Feature / service cards */
+        /* Feature / service cards — 6 tracks so 3 equal columns; last-row leftovers center */
         .grid {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            grid-template-columns: repeat(6, minmax(0, 1fr));
             gap: 24px;
+            align-items: stretch;
         }
 
         .card {
+            grid-column: span 2;
             background: var(--bg-card);
             border: 1px solid var(--border);
             border-radius: 10px;
             padding: 26px;
             transition: border-color 0.2s, transform 0.1s;
         }
+
+        /* 11 cards → last row of 2, centered in the 3-column layout */
+        .grid > .card:nth-last-child(2):nth-child(3n+1) { grid-column: 2 / span 2; }
+        .grid > .card:last-child:nth-child(3n+2) { grid-column: 4 / span 2; }
 
         .card:hover { border-color: var(--frost-dark); transform: translateY(-2px); }
 
@@ -146,26 +152,42 @@
         /* Services */
         .service-list {
             display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            grid-template-columns: repeat(6, minmax(0, 1fr));
             gap: 14px;
+            align-items: stretch;
         }
 
         .service {
+            grid-column: span 2;
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 12px;
+            height: 56px;
+            box-sizing: border-box;
             background: var(--bg-card);
             border: 1px solid var(--border);
             border-radius: 8px;
-            padding: 14px 18px;
+            padding: 0 18px;
+            overflow: hidden;
         }
 
-        .service .name { font-weight: 600; }
+        /* 13 services → last row of 1, centered */
+        .service-list > .service:last-child:nth-child(3n+1) { grid-column: 3 / span 2; }
+
+        .service .name {
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            min-width: 0;
+        }
         .service code {
             color: var(--frost-light);
             font-family: 'Cascadia Code', 'Consolas', monospace;
             font-size: 0.82rem;
+            white-space: nowrap;
+            flex-shrink: 0;
         }
 
         /* Status window callout */
@@ -325,6 +347,20 @@
         }
 
         .footer-icon { width: 44px; height: 44px; margin-bottom: 12px; mix-blend-mode: screen; }
+
+        @media (max-width: 700px) {
+            .grid,
+            .service-list {
+                grid-template-columns: 1fr;
+            }
+            .card,
+            .service,
+            .grid > .card:nth-last-child(2):nth-child(3n+1),
+            .grid > .card:last-child:nth-child(3n+2),
+            .service-list > .service:last-child:nth-child(3n+1) {
+                grid-column: 1 / -1;
+            }
+        }
 
         @media (max-width: 600px) {
             .hero p { font-size: 1rem; }
@@ -513,12 +549,14 @@
     <h2 class="heading">Configuration</h2>
     <p class="lead">Settings are stored in <code>%APPDATA%\SyncFreeze\config.json</code>. Executable paths are captured automatically when a service is stopped, so it can be restarted reliably.</p>
     <pre class="config">{
+{
   "notifications_enabled": true,
   "check_updates_on_startup": true,
   "enabled_services": ["dropbox", "onedrive", "nextcloud"],
   "service_paths": {
     "dropbox": "C:\\Program Files (x86)\\Dropbox\\Client\\Dropbox.exe",
-    "onedrive": "C:\\Users\\you\\AppData\\Local\\Microsoft\\OneDrive\\OneDrive.exe"
+    "onedrive": "C:\\Users\\you\\AppData\\Local\\Microsoft\\OneDrive\\OneDrive.exe",
+    "nextcloud": "C:\\Program Files\\Nextcloud\\nextcloud.exe"
   }
 }</pre>
 </section>
