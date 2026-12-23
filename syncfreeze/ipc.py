@@ -4,6 +4,7 @@ import os
 import socket
 import sys
 import threading
+import time
 
 
 def _port_from_env(default=49152):
@@ -19,6 +20,7 @@ IPC_PORT = _port_from_env()
 IPC_HOST = "127.0.0.1"
 DEFAULT_TIMEOUT = 5.0
 MAX_MESSAGE_BYTES = 64 * 1024
+CONNECT_RETRY_DELAY = 0.05
 
 log = logging.getLogger("syncfreeze.ipc")
 
@@ -54,7 +56,9 @@ class IPCServer:
             else:
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             sock.bind((IPC_HOST, IPC_PORT))
-            sock.listen(5)
+            # Clients disable SYN retransmission (_fail_fast_if_refused), so a
+            # full backlog refuses them outright instead of retrying.
+            sock.listen(socket.SOMAXCONN)
             sock.settimeout(1.0)  # Allow periodic check for shutdown
         except OSError:
             sock.close()
@@ -177,15 +181,21 @@ def send_command(command, timeout=DEFAULT_TIMEOUT):
         IPCError: If the reply was empty or not a JSON object.
         OSError: If the port is unreachable.
     """
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    sock.settimeout(timeout)
-    _fail_fast_if_refused(sock)
-    try:
-        sock.connect((IPC_HOST, IPC_PORT))
-        sock.sendall((json.dumps(command) + "\n").encode("utf-8"))
-        data = _recv_line(sock)
-    finally:
-        sock.close()
+    for attempt in range(2):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        sock.settimeout(timeout)
+        _fail_fast_if_refused(sock)
+        try:
+            sock.connect((IPC_HOST, IPC_PORT))
+            sock.sendall((json.dumps(command) + "\n").encode("utf-8"))
+            data = _recv_line(sock)
+            break
+        except ConnectionRefusedError:
+            if attempt:
+                raise
+        finally:
+            sock.close()
+        time.sleep(CONNECT_RETRY_DELAY)
     if not data.strip():
         raise IPCError("SyncFreeze closed the connection without replying.")
     try:

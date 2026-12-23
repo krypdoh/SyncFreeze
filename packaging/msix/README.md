@@ -47,7 +47,8 @@ used by `build.bat`.
    `Square44x44Logo.png` and `Square150x150Logo.png` from
    `syncfreeze-icon.png` (plus scale variants if desired).
 6. **Version mapping.** MSIX needs `major.minor.build.revision`, all numeric.
-   Map `1.2.0-beta` to `1.2.0.0` and bump the revision for prereleases.
+   Map `1.2.0` to `1.2.0.0`; for a prerelease such as `1.3.0-beta`, use
+   `1.3.0.0` and bump the revision for each prerelease build.
 
 ## Manual packaging steps (once the issues above are handled)
 

@@ -208,16 +208,16 @@ automatically on first run.
 
 ## Updates
 
-SyncFreeze **v1.2 beta** checks this repository for
+SyncFreeze **v1.2** checks this repository for
 [`release.json`](release.json):
 
 ```json
 {
-  "version": "1.2.0-beta",
-  "name": "v1.2 beta",
+  "version": "1.2.0",
+  "name": "v1.2",
   "notes": "What changed.",
-  "download_url": "https://github.com/krypdoh/SyncFreeze/releases/download/v1.2.0-beta/SyncFreeze-v1.2.0-beta.zip",
-  "info_url": "https://github.com/krypdoh/SyncFreeze/releases/tag/v1.2.0-beta"
+  "download_url": "https://github.com/krypdoh/SyncFreeze/releases/download/v1.2.0/SyncFreeze-v1.2.0.zip",
+  "info_url": "https://github.com/krypdoh/SyncFreeze/releases/tag/v1.2.0"
 }
 ```
 
