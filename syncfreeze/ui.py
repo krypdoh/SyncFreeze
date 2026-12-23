@@ -6,6 +6,8 @@ import sys
 import threading
 import tkinter as tk
 
+from syncfreeze.timer_mgr import validate_minutes
+
 BG = "#0E141C"
 BG_HEADER = "#121A24"
 BG_RAISED = "#17222F"
@@ -391,6 +393,10 @@ class DurationPicker(tk.Frame):
             return
         if minutes < 0:
             self.error.configure(text="Minutes can't be negative.")
+            return
+        problem = validate_minutes(minutes)
+        if problem:
+            self.error.configure(text=problem)
             return
         self.error.configure(text="")
         self._on_pick(minutes)

@@ -2,11 +2,13 @@
 
 The repository publishes ``release.json`` at its root. SyncFreeze reads that
 file (not the GitHub Releases API) and, when ``version`` is newer than this
-build, offers to download the zip and replace the running executables.
+build, offers to download the zip and replace SyncFreeze.exe (portable
+installs only). MSIX installs are updated by Windows, never in place.
 """
 import base64
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -18,6 +20,12 @@ import urllib.request
 from urllib.parse import urlparse
 
 from syncfreeze import __version__
+from syncfreeze.runtime import is_frozen, is_msix_packaged
+
+log = logging.getLogger("syncfreeze.updater")
+
+EXE_NAME = "SyncFreeze.exe"
+LEGACY_TRAY_EXE = "SyncFreeze_tray.exe"
 
 
 RELEASE_URLS = (
@@ -39,9 +47,9 @@ class UpdateError(Exception):
     """A problem the user can act on."""
 
 
-def is_frozen():
-    """True when running as a packaged executable."""
-    return bool(getattr(sys, "frozen", False))
+def can_self_update():
+    """True when this install may replace its own executable (portable build)."""
+    return is_frozen() and not is_msix_packaged()
 
 
 def parse_version(value):
@@ -127,9 +135,14 @@ def fetch_release():
 
 
 def stage_update(release, on_progress=None):
-    """Download and extract an update. Returns the directory that holds the exes."""
+    """Download and extract an update. Returns the directory that holds SyncFreeze.exe."""
     if not is_frozen():
         raise UpdateError("source")
+    if is_msix_packaged():
+        raise UpdateError(
+            "This copy of SyncFreeze is installed as an MSIX package. "
+            "Windows installs its updates."
+        )
     url = str(release.get("download_url") or "").strip()
     if not url:
         raise UpdateError("This release doesn't include a download link.")
@@ -147,6 +160,7 @@ def stage_update(release, on_progress=None):
         _extract_archive(archive_path, extract_dir)
         return _payload_root(extract_dir)
     except Exception:
+        log.exception("Could not stage update %s", release.get("version"))
         shutil.rmtree(payload_root, ignore_errors=True)
         raise
 
@@ -154,21 +168,45 @@ def stage_update(release, on_progress=None):
 def apply_staged_update(payload_dir):
     """Launch a helper that copies ``payload_dir`` over this install after we exit.
 
-    The caller should then shut the app down so the executables are unlocked.
+    The caller should then shut the app down so the executable is unlocked.
     """
+    if not can_self_update():
+        raise UpdateError("This copy of SyncFreeze can't update itself in place.")
     target = os.path.dirname(os.path.abspath(sys.executable))
-    if not os.path.isfile(os.path.join(target, "SyncFreeze_tray.exe")):
-        raise UpdateError("Couldn't find SyncFreeze_tray.exe next to this program.")
+    if not os.path.isfile(os.path.join(target, EXE_NAME)):
+        raise UpdateError(f"Couldn't find {EXE_NAME} next to this program.")
+    if not _is_writable(target):
+        raise UpdateError(
+            f"SyncFreeze can't write to {target}. Download the release and replace "
+            f"{EXE_NAME} manually, or move SyncFreeze to a folder you can write to."
+        )
     script = os.path.join(tempfile.gettempdir(), "SyncFreeze-update.cmd")
     _write_helper(script)
     _spawn_helper(script, payload_dir, target)
+    log.info("Update helper started: %s -> %s", payload_dir, target)
+
+
+def _is_writable(directory):
+    try:
+        fd, probe = tempfile.mkstemp(prefix=".syncfreeze-write-test-", dir=directory)
+    except OSError:
+        return False
+    os.close(fd)
+    try:
+        os.remove(probe)
+    except OSError:
+        pass
+    return True
 
 
 def open_info(release):
-    """Open the release page in the browser."""
+    """Open the release page (or, for MSIX installs, the App Installer link)."""
     import webbrowser
 
-    url = str(release.get("info_url") or INFO_URL)
+    url = ""
+    if is_msix_packaged():
+        url = str(release.get("appinstaller_url") or "")
+    url = url or str(release.get("info_url") or INFO_URL)
     _check_download_url(url, allow_info=True)
     webbrowser.open(url)
 
@@ -303,7 +341,7 @@ def _has_exes(directory):
     if not os.path.isdir(directory):
         return False
     names = {name.lower() for name in os.listdir(directory)}
-    return "syncfreeze.exe" in names and "syncfreeze_tray.exe" in names
+    return EXE_NAME.lower() in names
 
 
 def _payload_root(directory):
@@ -317,9 +355,7 @@ def _payload_root(directory):
     matches = [path for path in children if _has_exes(path)]
     if len(matches) == 1:
         return matches[0]
-    raise UpdateError(
-        "The update archive doesn't contain SyncFreeze.exe and SyncFreeze_tray.exe."
-    )
+    raise UpdateError(f"The update archive doesn't contain {EXE_NAME}.")
 
 
 def _write_helper(path):
@@ -328,12 +364,15 @@ def _write_helper(path):
 setlocal
 set "SOURCE=%~1"
 set "TARGET=%~2"
+set "EXE=%TARGET%\SyncFreeze.exe"
+set "BAK=%TARGET%\SyncFreeze.exe.old"
 set "LOG=%TEMP%\SyncFreeze-update.log"
+set "RC=0"
 echo SyncFreeze update %DATE% %TIME% > "%LOG%"
 set /a TRIES=0
 :waitloop
 set /a TRIES+=1
-if %TRIES% GTR 60 goto timedout
+if %TRIES% GTR 120 goto timedout
 tasklist /FI "IMAGENAME eq SyncFreeze_tray.exe" | find /I "SyncFreeze_tray.exe" >nul
 if not errorlevel 1 (
   ping -n 2 127.0.0.1 >nul
@@ -344,13 +383,23 @@ if not errorlevel 1 (
   ping -n 2 127.0.0.1 >nul
   goto waitloop
 )
+if exist "%BAK%" del /f /q "%BAK%" >> "%LOG%" 2>&1
+if exist "%EXE%" move /y "%EXE%" "%BAK%" >> "%LOG%" 2>&1
+if exist "%EXE%" goto failed
 robocopy "%SOURCE%" "%TARGET%" /E /R:10 /W:1 /NFL /NDL /NJH /NJS >> "%LOG%"
 set "RC=%ERRORLEVEL%"
-if %RC% GEQ 8 goto failed
-start "" /D "%TARGET%" "%TARGET%\SyncFreeze_tray.exe"
+if %RC% GEQ 8 goto restore
+if not exist "%EXE%" goto restore
+del /f /q "%BAK%" >> "%LOG%" 2>&1
+if exist "%TARGET%\SyncFreeze_tray.exe" del /f /q "%TARGET%\SyncFreeze_tray.exe" >> "%LOG%" 2>&1
+start "" /D "%TARGET%" "%EXE%" --tray
 rmdir /s /q "%SOURCE%" >> "%LOG%" 2>&1
-del "%~f0"
-exit /b 0
+(goto) 2>nul & del "%~f0" & exit /b 0
+:restore
+echo copy failed %RC%; restoring the previous SyncFreeze.exe >> "%LOG%"
+if exist "%BAK%" move /y "%BAK%" "%EXE%" >> "%LOG%" 2>&1
+if exist "%EXE%" start "" /D "%TARGET%" "%EXE%" --tray
+goto failed
 :timedout
 echo timed out waiting for SyncFreeze to exit >> "%LOG%"
 goto failed
@@ -367,10 +416,15 @@ def _spawn_helper(script, source, target):
     inner = subprocess.list2cmdline([script, source, target])
     command = f'cmd.exe /s /c "{inner}"'
     flags = 0x00000008 | 0x00000200 | 0x08000000  # DETACHED | NEW_GROUP | NO_WINDOW
+    env = os.environ.copy()
+    # The relaunched SyncFreeze.exe must not inherit this process's onefile
+    # bootloader state, or it would look for our deleted _MEI temp dir.
+    env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
     try:
         subprocess.Popen(
             command,
             creationflags=flags | 0x01000000,  # BREAKAWAY_FROM_JOB
+            env=env,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -380,6 +434,7 @@ def _spawn_helper(script, source, target):
         subprocess.Popen(
             command,
             creationflags=flags,
+            env=env,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,

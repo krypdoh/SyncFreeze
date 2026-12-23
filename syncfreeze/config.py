@@ -1,7 +1,10 @@
 import json
+import logging
 import os
 
 from syncfreeze.services import SERVICES, SERVICES_BY_ID, find_service_path
+
+log = logging.getLogger("syncfreeze.config")
 
 CONFIG_DIR = os.path.join(os.environ.get("APPDATA", ""), "SyncFreeze")
 CONFIG_FILE = os.path.join(CONFIG_DIR, "config.json")
@@ -35,24 +38,41 @@ def _migrate(data):
     return data
 
 
+def _defaults():
+    return {k: (v.copy() if isinstance(v, (dict, list)) else v) for k, v in DEFAULTS.items()}
+
+
 def load_config():
     _ensure_config_dir()
     if os.path.exists(CONFIG_FILE):
-        with open(CONFIG_FILE, "r") as f:
-            data = json.load(f)
+        try:
+            with open(CONFIG_FILE, "r") as f:
+                data = json.load(f)
+            if not isinstance(data, dict):
+                raise ValueError("config root is not an object")
+        except (OSError, ValueError) as exc:
+            # Keep the unreadable file for the user instead of overwriting it.
+            log.error("Could not read %s (%s); using defaults", CONFIG_FILE, exc)
+            try:
+                os.replace(CONFIG_FILE, CONFIG_FILE + ".bad")
+            except OSError:
+                pass
+            return _defaults()
         data = _migrate(data)
         # Merge with defaults for any missing keys
         for key, val in DEFAULTS.items():
             if key not in data:
                 data[key] = val.copy() if isinstance(val, (dict, list)) else val
         return data
-    return {k: (v.copy() if isinstance(v, (dict, list)) else v) for k, v in DEFAULTS.items()}
+    return _defaults()
 
 
 def save_config(config):
     _ensure_config_dir()
-    with open(CONFIG_FILE, "w") as f:
+    tmp = CONFIG_FILE + ".tmp"
+    with open(tmp, "w") as f:
         json.dump(config, f, indent=2)
+    os.replace(tmp, CONFIG_FILE)
 
 
 def get_enabled_service_ids(config):

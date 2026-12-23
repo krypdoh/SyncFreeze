@@ -1,5 +1,25 @@
+import math
 import threading
 import time
+
+# threading.Timer cannot wait longer than TIMEOUT_MAX (~49 days on Windows).
+MAX_PAUSE_MINUTES = int(min(threading.TIMEOUT_MAX, 365 * 24 * 3600) // 60)
+
+
+def validate_minutes(minutes):
+    """Return an error message for an unusable pause duration, else None."""
+    if isinstance(minutes, bool) or not isinstance(minutes, (int, float)):
+        return "Duration must be a number of minutes."
+    if not math.isfinite(minutes):
+        return "Duration must be a finite number of minutes."
+    if minutes < 0:
+        return "Time must be >= 0"
+    if minutes > MAX_PAUSE_MINUTES:
+        return (
+            f"Time must be at most {MAX_PAUSE_MINUTES} minutes "
+            "(use 0 to pause indefinitely)"
+        )
+    return None
 
 
 class TimerManager:

@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  STARTER manifest for a future SyncFreeze MSIX package. Not used by build.bat.
+  See packaging/msix/README.md before using it. Replace every TODO.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 desktop desktop6 rescap">
+
+  <!-- Version must be four numeric parts; build 1.2.0-beta as 1.2.0.0. -->
+  <Identity
+    Name="krypdoh.SyncFreeze"
+    Publisher="CN=TODO-signing-certificate-subject"
+    Version="1.2.0.0"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>SyncFreeze</DisplayName>
+    <PublisherDisplayName>krypdoh</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <!-- Sync clients restarted by SyncFreeze inherit the package context; with
+         virtualization on, their AppData writes would land in SyncFreeze's
+         private package store and be deleted on uninstall. -->
+    <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
+    <desktop6:RegistryWriteVirtualization>disabled</desktop6:RegistryWriteVirtualization>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="SyncFreeze" Executable="SyncFreeze.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="SyncFreeze"
+        Description="Temporarily pause file-sync services"
+        BackgroundColor="transparent"
+        Square150x150Logo="Assets\Square150x150Logo.png"
+        Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <!-- Optional launch at sign-in. Starts SyncFreeze.exe with no
+             arguments, which starts the tray. Users toggle it in
+             Settings > Apps > Startup; it ships disabled. -->
+        <desktop:Extension Category="windows.startupTask" Executable="SyncFreeze.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="SyncFreezeStartup" Enabled="false" DisplayName="SyncFreeze" />
+        </desktop:Extension>
+        <!-- Lets `SyncFreeze -s` work from any terminal. -->
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="SyncFreeze.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="SyncFreeze.exe" />
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+    <!-- Required by the desktop6 virtualization settings above. -->
+    <rescap:Capability Name="unvirtualizedResources" />
+  </Capabilities>
+</Package>

@@ -1,4 +1,5 @@
 """SyncFreeze windows: status, settings, pause, about, and updates."""
+import logging
 import threading
 import tkinter as tk
 import webbrowser
@@ -32,15 +33,18 @@ from syncfreeze.ui import (
     present_window,
     section_label,
 )
+from syncfreeze.runtime import is_msix_packaged
 from syncfreeze.updater import (
     UpdateError,
     apply_staged_update,
-    is_frozen,
+    can_self_update,
     open_info,
     release_label,
     stage_update,
     version_label,
 )
+
+log = logging.getLogger("syncfreeze.dialog")
 
 _REPO_URL = "https://github.com/krypdoh/SyncFreeze"
 _scroll_style_ready = False
@@ -736,7 +740,15 @@ class UpdateDialog:
                     box, text=notes, bg=BG_RAISED, fg=TEXT, font=(FONT, 9),
                     justify="left", anchor="w", wraplength=400, padx=12, pady=10,
                 ).pack(anchor="w")
-            if is_frozen() and (self._release or {}).get("download_url"):
+            if is_msix_packaged():
+                body_text(
+                    self._host,
+                    "This copy was installed as an MSIX package, so Windows "
+                    "installs updates for it.",
+                    pady=(10, 0),
+                )
+                self._button("View release", self._on_view, "primary")
+            elif can_self_update() and (self._release or {}).get("download_url"):
                 self._button("Install update", self._on_install, "primary")
             else:
                 self._button("View release", self._on_view, "primary")
@@ -814,10 +826,12 @@ class UpdateDialog:
             if str(exc) == "canceled" or self._cancel:
                 _TkThread.get().call_soon(lambda: self._render("canceled"))
             else:
+                log.warning("Update install failed: %s", exc)
                 _TkThread.get().call_soon(
                     lambda: self._render("error", message=str(exc), offer_page=True)
                 )
         except Exception:
+            log.exception("Update install failed")
             _TkThread.get().call_soon(
                 lambda: self._render(
                     "error",
